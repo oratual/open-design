@@ -256,6 +256,40 @@ describe('live artifact tool routes', () => {
     expect(list.body.artifacts[0].document).toBeUndefined();
   });
 
+  it('mints MCP tool tokens for an explicit project without active UI context', async () => {
+    const projectId = uniqueProjectId();
+    const project = await createProject(projectId);
+    expect(project.status).toBe(200);
+
+    const tokenResponse = await jsonFetch<{ token: string; projectId: string; projectName: string; expiresAt: string }>(
+      `${baseUrl}/api/mcp/tool-token`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ projectId }),
+      },
+    );
+
+    expect(tokenResponse.status).toBe(200);
+    expect(tokenResponse.body).toMatchObject({ projectId, projectName: projectId });
+    expect(tokenResponse.body.token).toMatch(/^odtt_/);
+
+    const create = await jsonFetch(`${baseUrl}/api/tools/live-artifacts/create`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tokenResponse.body.token}` },
+      body: JSON.stringify({
+        input: validCreateInput('MCP Token Live Artifact'),
+        templateHtml: '<!doctype html><h1>{{data.title}}</h1>',
+      }),
+    });
+
+    expect(create.status).toBe(200);
+    expect(create.body.artifact).toMatchObject({
+      projectId,
+      title: 'MCP Token Live Artifact',
+    });
+  });
+
   it('refreshes live artifacts through tool and UI routes', async () => {
     const projectId = uniqueProjectId();
     const token = mintToolToken(projectId, 'run-route-test-refresh');
