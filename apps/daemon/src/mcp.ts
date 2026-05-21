@@ -10,6 +10,7 @@
 // "daemon not reachable" error - the server itself still launches so
 // the client can list its tool schema.
 
+import { randomUUID } from 'node:crypto';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import {
@@ -35,10 +36,43 @@ interface ProjectPayload { project?: ProjectSummary; id?: string; name?: string;
 interface ActiveContext { active?: boolean; projectId?: string; projectName?: string | null; fileName?: string | null; ageMs?: number | null }
 type ResolvedProject = { id: string; name: string; source: 'uuid' | 'id' | 'exact' | 'slug' | 'substring' };
 interface ProjectListCache { baseUrl: string; t: number; list: ProjectSummary[] }
-interface McpArgs extends JsonObject { project?: unknown; entry?: unknown; include?: unknown; maxBytes?: unknown; path?: unknown; offset?: unknown; limit?: unknown; since?: unknown; query?: unknown; pattern?: unknown; max?: unknown; name?: unknown; content?: unknown; encoding?: unknown; artifactManifest?: unknown }
+interface McpArgs extends JsonObject {
+  project?: unknown;
+  entry?: unknown;
+  include?: unknown;
+  maxBytes?: unknown;
+  path?: unknown;
+  offset?: unknown;
+  limit?: unknown;
+  since?: unknown;
+  query?: unknown;
+  pattern?: unknown;
+  max?: unknown;
+  id?: unknown;
+  name?: unknown;
+  skillId?: unknown;
+  designSystemId?: unknown;
+  pendingPrompt?: unknown;
+  metadata?: unknown;
+  content?: unknown;
+  encoding?: unknown;
+  artifactManifest?: unknown;
+  input?: unknown;
+  templateHtml?: unknown;
+  provenanceJson?: unknown;
+  artifactId?: unknown;
+}
 interface ProjectFileBundleEntry { name: string; mime: string; size: number | null; content: string | null; binary: boolean }
 interface BundleInput { project: ProjectPayload | ProjectSummary; entry: string; files: ProjectFileBundleEntry[]; truncated: boolean; active: ActiveContext | null; resolved?: ResolvedProject | null }
 interface ErrorWithCode { message?: string; code?: string; cause?: { code?: string } }
+interface LiveArtifactToolGrantCache {
+  baseUrl: string;
+  requestedProjectId: string | null;
+  token: string;
+  projectId: string | null;
+  projectName: string | null;
+  expiresAtMs: number;
+}
 
 // Mimes whose body we surface as MCP `text` content. Everything else
 // returns a clear error directing the caller at list_files for
@@ -72,6 +106,87 @@ const WRITE_ANNOTATIONS = {
   openWorldHint: false,
 };
 
+const LIVE_ARTIFACT_DOCUMENT_SCHEMA = {
+  type: 'object',
+  properties: {
+    format: {
+      type: 'string',
+      enum: ['html_template_v1'],
+      description: 'Must be html_template_v1.',
+    },
+    templatePath: {
+      type: 'string',
+      enum: ['template.html'],
+      description: 'Must be template.html.',
+    },
+    generatedPreviewPath: {
+      type: 'string',
+      enum: ['index.html'],
+      description: 'Must be index.html.',
+    },
+    dataPath: {
+      type: 'string',
+      enum: ['data.json'],
+      description: 'Must be data.json.',
+    },
+    dataJson: {
+      type: 'object',
+      additionalProperties: true,
+      description: 'Bounded JSON data rendered into templateHtml.',
+    },
+  },
+  required: ['format', 'templatePath', 'generatedPreviewPath', 'dataPath', 'dataJson'],
+  additionalProperties: true,
+} as const;
+
+const LIVE_ARTIFACT_PREVIEW_SCHEMA = {
+  type: 'object',
+  properties: {
+    type: {
+      type: 'string',
+      enum: ['html'],
+      description: 'Must be html.',
+    },
+    entry: {
+      type: 'string',
+      enum: ['index.html'],
+      description: 'Must be index.html.',
+    },
+  },
+  required: ['type', 'entry'],
+  additionalProperties: false,
+} as const;
+
+const LIVE_ARTIFACT_CREATE_INPUT_SCHEMA = {
+  type: 'object',
+  properties: {
+    title: { type: 'string', minLength: 1 },
+    slug: { type: 'string' },
+    pinned: { type: 'boolean' },
+    status: { type: 'string', enum: ['active', 'archived'] },
+    preview: LIVE_ARTIFACT_PREVIEW_SCHEMA,
+    document: LIVE_ARTIFACT_DOCUMENT_SCHEMA,
+  },
+  required: ['title', 'preview', 'document'],
+  additionalProperties: false,
+  description:
+    'LiveArtifactCreateInput. Required: title, preview:{type:"html",entry:"index.html"}, document:{format:"html_template_v1",templatePath:"template.html",generatedPreviewPath:"index.html",dataPath:"data.json",dataJson:{...}}.',
+} as const;
+
+const LIVE_ARTIFACT_UPDATE_INPUT_SCHEMA = {
+  type: 'object',
+  properties: {
+    title: { type: 'string', minLength: 1 },
+    slug: { type: 'string' },
+    pinned: { type: 'boolean' },
+    status: { type: 'string', enum: ['active', 'archived'] },
+    preview: LIVE_ARTIFACT_PREVIEW_SCHEMA,
+    document: LIVE_ARTIFACT_DOCUMENT_SCHEMA,
+  },
+  additionalProperties: false,
+  description: 'LiveArtifactUpdateInput. Same shape as create input, but all fields are optional.',
+} as const;
+
 // Description style: short, one purpose-line per tool. Active-context
 // fallback is documented once in the server `instructions` block, so
 // per-tool descriptions just say "project optional" and don't repeat
@@ -88,6 +203,45 @@ const TOOL_DEFS = [
     description: 'List every Open Design project on this daemon.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     annotations: { ...READ_ANNOTATIONS, title: 'List Open Design projects' },
+  },
+  {
+    name: 'create_project',
+    description:
+      'Create a new Open Design project on this daemon. Does not require an active project in the Open Design UI.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: {
+          type: 'string',
+          description: 'Optional project id. Defaults to a generated UUID.',
+        },
+        name: {
+          type: 'string',
+          minLength: 1,
+          description: 'Project display name.',
+        },
+        skillId: {
+          type: 'string',
+          description: 'Optional Open Design skill id.',
+        },
+        designSystemId: {
+          type: 'string',
+          description: 'Optional Open Design design system id.',
+        },
+        pendingPrompt: {
+          type: 'string',
+          description: 'Optional prompt to seed the project.',
+        },
+        metadata: {
+          type: 'object',
+          additionalProperties: true,
+          description: 'Optional metadata merged into the project.',
+        },
+      },
+      required: ['name'],
+      additionalProperties: false,
+    },
+    annotations: { ...WRITE_ANNOTATIONS, title: 'Create Open Design project' },
   },
   {
     name: 'get_active_context',
@@ -236,6 +390,77 @@ const TOOL_DEFS = [
     },
     annotations: { ...WRITE_ANNOTATIONS, title: 'Create Open Design artifact' },
   },
+  {
+    name: 'live_artifacts_create',
+    description:
+      'Create a live artifact in an Open Design project. Pass project to avoid active-context fallback.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        project: PROJECT_ARG,
+        input: LIVE_ARTIFACT_CREATE_INPUT_SCHEMA,
+        templateHtml: {
+          type: 'string',
+          description: 'Optional HTML template associated with the live artifact.',
+        },
+        provenanceJson: {
+          type: 'object',
+          additionalProperties: true,
+          description: 'Optional provenance metadata for the live artifact.',
+        },
+      },
+      required: ['input'],
+      additionalProperties: false,
+    },
+    annotations: { ...WRITE_ANNOTATIONS, title: 'Create live artifact' },
+  },
+  {
+    name: 'live_artifacts_list',
+    description:
+      'List live artifacts for an Open Design project. Pass project to avoid active-context fallback.',
+    inputSchema: { type: 'object', properties: { project: PROJECT_ARG }, additionalProperties: false },
+    annotations: { ...READ_ANNOTATIONS, title: 'List live artifacts' },
+  },
+  {
+    name: 'live_artifacts_update',
+    description:
+      'Update an existing live artifact in an Open Design project. Pass project to avoid active-context fallback.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        project: PROJECT_ARG,
+        artifactId: { type: 'string', minLength: 1 },
+        input: LIVE_ARTIFACT_UPDATE_INPUT_SCHEMA,
+        templateHtml: {
+          type: 'string',
+          description: 'Optional HTML template associated with the live artifact.',
+        },
+        provenanceJson: {
+          type: 'object',
+          additionalProperties: true,
+          description: 'Optional provenance metadata for the live artifact.',
+        },
+      },
+      required: ['artifactId', 'input'],
+      additionalProperties: false,
+    },
+    annotations: { ...WRITE_ANNOTATIONS, title: 'Update live artifact' },
+  },
+  {
+    name: 'live_artifacts_refresh',
+    description:
+      'Refresh a live artifact in an Open Design project. Pass project to avoid active-context fallback.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        project: PROJECT_ARG,
+        artifactId: { type: 'string', minLength: 1 },
+      },
+      required: ['artifactId'],
+      additionalProperties: false,
+    },
+    annotations: { ...WRITE_ANNOTATIONS, title: 'Refresh live artifact' },
+  },
   // Catalog (skills, design systems) is intentionally NOT exposed as
   // MCP tools. Skills are recipes that Open Design itself uses to
   // generate artifacts; an external coding agent consuming Open
@@ -281,6 +506,10 @@ export async function runMcpStdio({ daemonUrl }: RunMcpOptions): Promise<void> {
         ' - create_artifact(name, content) to create one normal artifact',
         '    entry file in the active or specified project. It rejects',
         '    existing targets and can accept an artifactManifest sidecar.',
+        ' - create_project(name) to create a new Open Design project',
+        '    without requiring the user to open one in the UI first.',
+        ' - live_artifacts_create/list/update/refresh to manage live',
+        '    artifacts in the active or specified project.',
         ' - list_projects to discover what is available on this daemon.',
         ' - get_active_context() if you want the active project/file',
         '    explicitly without making any other tool call.',
@@ -409,6 +638,12 @@ function ok(payload: unknown) {
   return { content: [{ type: 'text', text }] };
 }
 
+function asJsonObject(payload: unknown): JsonObject {
+  return payload && typeof payload === 'object' && !Array.isArray(payload)
+    ? payload as JsonObject
+    : { result: payload };
+}
+
 function errorResult(message: string) {
   return { isError: true, content: [{ type: 'text', text: message }] };
 }
@@ -424,6 +659,24 @@ async function handleMcpToolCall(baseUrl: string, name: unknown, args: McpArgs) 
     switch (name) {
       case 'list_projects':
         return ok(await getJson<ProjectsPayload>(`${baseUrl}/api/projects`));
+      case 'create_project': {
+        const projectName = typeof args.name === 'string' ? args.name.trim() : '';
+        requireString(projectName, 'name');
+        const id = typeof args.id === 'string' && args.id.trim() ? args.id.trim() : randomUUID();
+        const payload = {
+          id,
+          name: projectName,
+          ...(typeof args.skillId === 'string' ? { skillId: args.skillId } : {}),
+          ...(typeof args.designSystemId === 'string' ? { designSystemId: args.designSystemId } : {}),
+          ...(typeof args.pendingPrompt === 'string' ? { pendingPrompt: args.pendingPrompt } : {}),
+          ...(args.metadata && typeof args.metadata === 'object' && !Array.isArray(args.metadata)
+            ? { metadata: args.metadata }
+            : {}),
+        };
+        const result = await postJson(`${baseUrl}/api/projects`, payload);
+        projectListCache = null;
+        return ok(result);
+      }
       case 'get_active_context': {
         const data = await getJson<ActiveContext>(`${baseUrl}/api/active`);
         if (!data || data.active === false) {
@@ -495,6 +748,54 @@ async function handleMcpToolCall(baseUrl: string, name: unknown, args: McpArgs) 
       }
       case 'create_artifact':
         return await createArtifact(baseUrl, args);
+      case 'live_artifacts_create': {
+        const { id, resolved, active } = await resolveProjectArg(baseUrl, args.project);
+        return ok(
+          withActiveEcho(asJsonObject(await postToolJson(baseUrl, '/api/tools/live-artifacts/create', {
+            projectId: id,
+            input: args.input ?? {},
+            ...(typeof args.templateHtml === 'string' ? { templateHtml: args.templateHtml } : {}),
+            ...(args.provenanceJson && typeof args.provenanceJson === 'object' && !Array.isArray(args.provenanceJson)
+              ? { provenanceJson: args.provenanceJson }
+              : {}),
+          }, id)), active, resolved),
+        );
+      }
+      case 'live_artifacts_list': {
+        const { id, resolved, active } = await resolveProjectArg(baseUrl, args.project);
+        return ok(
+          withActiveEcho(
+            asJsonObject(await getToolJson(baseUrl, `/api/tools/live-artifacts/list?projectId=${encodeURIComponent(id)}`, id)),
+            active,
+            resolved,
+          ),
+        );
+      }
+      case 'live_artifacts_update': {
+        const { id, resolved, active } = await resolveProjectArg(baseUrl, args.project);
+        requireString(args.artifactId, 'artifactId');
+        return ok(
+          withActiveEcho(asJsonObject(await postToolJson(baseUrl, '/api/tools/live-artifacts/update', {
+            projectId: id,
+            artifactId: args.artifactId,
+            input: args.input ?? {},
+            ...(typeof args.templateHtml === 'string' ? { templateHtml: args.templateHtml } : {}),
+            ...(args.provenanceJson && typeof args.provenanceJson === 'object' && !Array.isArray(args.provenanceJson)
+              ? { provenanceJson: args.provenanceJson }
+              : {}),
+          }, id)), active, resolved),
+        );
+      }
+      case 'live_artifacts_refresh': {
+        const { id, resolved, active } = await resolveProjectArg(baseUrl, args.project);
+        requireString(args.artifactId, 'artifactId');
+        return ok(
+          withActiveEcho(asJsonObject(await postToolJson(baseUrl, '/api/tools/live-artifacts/refresh', {
+            projectId: id,
+            artifactId: args.artifactId,
+          }, id)), active, resolved),
+        );
+      }
       default:
         return errorResult(`unknown tool: ${name}`);
     }
@@ -533,6 +834,100 @@ async function createArtifact(baseUrl: string, args: McpArgs) {
     ? (payload as JsonObject)
     : { result: payload };
   return ok(withActiveEcho(result, active, resolved));
+}
+
+let liveArtifactToolGrantCache: LiveArtifactToolGrantCache | null = null;
+
+async function liveArtifactToolGrant(baseUrl: string, projectId: string | null = null): Promise<LiveArtifactToolGrantCache> {
+  const now = Date.now();
+  const requestedProjectId = typeof projectId === 'string' && projectId.length > 0 ? projectId : null;
+  if (
+    liveArtifactToolGrantCache &&
+    liveArtifactToolGrantCache.baseUrl === baseUrl &&
+    liveArtifactToolGrantCache.requestedProjectId === requestedProjectId &&
+    typeof liveArtifactToolGrantCache.token === 'string' &&
+    typeof liveArtifactToolGrantCache.expiresAtMs === 'number' &&
+    now < liveArtifactToolGrantCache.expiresAtMs - 30_000
+  ) {
+    return liveArtifactToolGrantCache;
+  }
+
+  const response = await fetch(`${baseUrl}/api/mcp/tool-token`, {
+    method: 'POST',
+    headers: requestedProjectId ? { 'Content-Type': 'application/json', Accept: 'application/json' } : { Accept: 'application/json' },
+    ...(requestedProjectId ? { body: JSON.stringify({ projectId: requestedProjectId }) } : {}),
+  });
+  const body = await readJsonResponse(response);
+  if (!response.ok) {
+    throw new Error(`MCP write token request failed with ${response.status}: ${formatResponseBody(body)}`);
+  }
+  if (!body || typeof body !== 'object' || !('token' in body) || typeof body.token !== 'string') {
+    throw new Error('MCP write token response did not include a token.');
+  }
+
+  liveArtifactToolGrantCache = {
+    baseUrl,
+    requestedProjectId,
+    token: body.token,
+    projectId: 'projectId' in body && typeof body.projectId === 'string' ? body.projectId : null,
+    projectName: 'projectName' in body && typeof body.projectName === 'string' ? body.projectName : null,
+    expiresAtMs: Date.parse('expiresAt' in body && typeof body.expiresAt === 'string' ? body.expiresAt : ''),
+  };
+  return liveArtifactToolGrantCache;
+}
+
+async function getToolJson(baseUrl: string, path: string, projectId: string | null = null): Promise<unknown> {
+  return await requestToolJson(baseUrl, path, { method: 'GET' }, projectId);
+}
+
+async function postToolJson(baseUrl: string, path: string, payload: JsonObject, projectId: string | null = null): Promise<unknown> {
+  return await requestToolJson(baseUrl, path, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  }, projectId);
+}
+
+async function requestToolJson(baseUrl: string, path: string, init: RequestInit, projectId: string | null = null): Promise<unknown> {
+  const grant = await liveArtifactToolGrant(baseUrl, projectId);
+  const headers = new Headers(init.headers);
+  headers.set('Authorization', `Bearer ${grant.token}`);
+  headers.set('Accept', 'application/json');
+  if (init.body !== undefined) headers.set('Content-Type', 'application/json');
+
+  const response = await fetch(`${baseUrl}${path}`, {
+    ...init,
+    headers,
+  });
+  const body = await readJsonResponse(response);
+  if (!response.ok) {
+    if (response.status === 401) liveArtifactToolGrantCache = null;
+    throw new Error(`Open Design tool endpoint failed with ${response.status}: ${formatResponseBody(body)}`);
+  }
+  return body;
+}
+
+async function readJsonResponse(response: Response): Promise<unknown> {
+  const text = await response.text();
+  if (!text) return null;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return { message: text };
+  }
+}
+
+function formatResponseBody(body: unknown): string {
+  if (typeof body === 'string') return body;
+  if (body && typeof body === 'object') {
+    const candidate = body as JsonObject;
+    const error = candidate.error;
+    if (typeof error === 'string') return error;
+    if (error && typeof error === 'object' && 'message' in error && typeof error.message === 'string') {
+      return error.message;
+    }
+    if (typeof candidate.message === 'string') return candidate.message;
+  }
+  return JSON.stringify(body);
 }
 
 // Resource description renderers in some MCP UIs collapse whitespace
@@ -636,6 +1031,19 @@ async function resolveProjectId(baseUrl: string, arg: unknown): Promise<Resolved
 
 async function getJson<T>(url: string): Promise<T> {
   const resp = await fetch(url);
+  if (!resp.ok) {
+    const body = await safeText(resp);
+    throw new Error(`daemon ${resp.status} on ${url}: ${body || resp.statusText}`);
+  }
+  return (await resp.json()) as T;
+}
+
+async function postJson<T = unknown>(url: string, payload: unknown): Promise<T> {
+  const resp = await fetch(url, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
   if (!resp.ok) {
     const body = await safeText(resp);
     throw new Error(`daemon ${resp.status} on ${url}: ${body || resp.statusText}`);

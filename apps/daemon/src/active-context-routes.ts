@@ -1,12 +1,13 @@
 import type { Express } from 'express';
 import { ACTIVE_CONTEXT_TTL_MS } from './constants.js';
 import type { RouteDeps } from './server-context.js';
+import { toolTokenRegistry } from './tool-tokens.js';
 
 export interface RegisterActiveContextRoutesDeps extends RouteDeps<'db' | 'http' | 'projectStore'> {}
 
 export function registerActiveContextRoutes(app: Express, ctx: RegisterActiveContextRoutesDeps) {
   const { db } = ctx;
-  const { sendApiError, isLocalSameOrigin, resolvedPortRef } = ctx.http;
+  const { sendApiError, isLocalSameOrigin, requireLocalDaemonRequest, resolvedPortRef } = ctx.http;
   const { getProject } = ctx.projectStore;
   const getResolvedPort = () => resolvedPortRef.current;
 
@@ -66,6 +67,47 @@ export function registerActiveContextRoutes(app: Express, ctx: RegisterActiveCon
       fileName: activeContext.fileName,
       ts: activeContext.ts,
       ageMs: Date.now() - activeContext.ts,
+    });
+  });
+
+  app.options('/api/mcp/tool-token', requireLocalDaemonRequest, (_req, res) => {
+    res.status(204).end();
+  });
+
+  app.post('/api/mcp/tool-token', requireLocalDaemonRequest, (req, res) => {
+    const requestedProjectId =
+      typeof req.body?.projectId === 'string' && req.body.projectId.trim()
+        ? req.body.projectId.trim()
+        : null;
+    let projectId = requestedProjectId;
+
+    if (!projectId) {
+      if (!activeContext || Date.now() - activeContext.ts > ACTIVE_CONTEXT_TTL_MS) {
+        activeContext = null;
+        sendApiError(res, 404, 'ACTIVE_CONTEXT_MISSING', 'Open Design has no active project for MCP write tools');
+        return;
+      }
+      projectId = activeContext.projectId;
+    }
+
+    const project = getProject(db, projectId);
+    if (!project) {
+      sendApiError(res, 404, 'PROJECT_NOT_FOUND', requestedProjectId ? 'requested Open Design project was not found' : 'active Open Design project was not found', {
+        details: { projectId },
+      });
+      return;
+    }
+
+    const grant = toolTokenRegistry.mint({
+      runId: `mcp-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+      projectId,
+    });
+
+    res.json({
+      projectId,
+      projectName: project.name,
+      expiresAt: grant.expiresAt,
+      token: grant.token,
     });
   });
 }
