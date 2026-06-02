@@ -735,11 +735,19 @@ const CODEX_IMAGEGEN_MODEL_IDS = new Set(
   ).map((model) => model.id),
 );
 
+const CODEX_IMAGEGEN_LEGACY_MODEL_ALIASES = new Map([
+  ['gpt-image-2', 'gpt-image-1.5'],
+]);
+
 export function resolveCodexImagegenModelId(
   metadata: ProjectMetadata | undefined,
 ): string {
   const imageModel =
     typeof metadata?.imageModel === 'string' ? metadata.imageModel.trim() : '';
+  const aliasedImageModel = CODEX_IMAGEGEN_LEGACY_MODEL_ALIASES.get(imageModel);
+  if (aliasedImageModel && CODEX_IMAGEGEN_MODEL_IDS.has(aliasedImageModel)) {
+    return aliasedImageModel;
+  }
   return CODEX_IMAGEGEN_MODEL_IDS.has(imageModel) ? imageModel : '';
 }
 
@@ -897,8 +905,9 @@ function renderMetadataBlock(
     }
   }
   if (metadata.kind === 'image') {
+    const imageModel = resolveCodexImagegenModelId(metadata) || metadata.imageModel;
     lines.push(
-      `- **imageModel**: ${metadata.imageModel ?? '(unknown — ask: which image model to use)'}`,
+      `- **imageModel**: ${imageModel ?? '(unknown — ask: which image model to use)'}`,
     );
     lines.push(
       `- **aspectRatio**: ${metadata.imageAspect ?? '(unknown — ask: 1:1, 16:9, 9:16, 4:3, 3:4)'}`,

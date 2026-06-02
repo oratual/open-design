@@ -1490,7 +1490,7 @@ describe('chat prompt helpers', () => {
   it('appends the validated Codex override after the client system prompt and removes earlier duplicates', () => {
     const override = renderCodexImagegenOverride('codex', {
       kind: 'image',
-      imageModel: 'gpt-image-2',
+      imageModel: 'gpt-image-1.5',
       imageAspect: '1:1',
     });
     const clientMediaContract =
@@ -1525,7 +1525,7 @@ describe('chat prompt helpers', () => {
     expect(
       resolveCodexGeneratedImagesDir(
         'codex',
-        { kind: 'image', imageModel: 'gpt-image-2' },
+        { kind: 'image', imageModel: 'gpt-image-1.5' },
         { CODEX_HOME: '/tmp/custom-codex-home' },
         '/home/tester',
       ),
@@ -1543,7 +1543,7 @@ describe('chat prompt helpers', () => {
     expect(
       resolveCodexGeneratedImagesDir(
         'claude',
-        { kind: 'image', imageModel: 'gpt-image-2' },
+        { kind: 'image', imageModel: 'gpt-image-1.5' },
         { CODEX_HOME: '/tmp/custom-codex-home' },
         '/home/tester',
       ),
@@ -1561,7 +1561,7 @@ describe('chat prompt helpers', () => {
 
       const generatedImagesDir = resolveCodexGeneratedImagesDir(
         'codex',
-        { kind: 'image', imageModel: 'gpt-image-2' },
+        { kind: 'image', imageModel: 'gpt-image-1.5' },
         { CODEX_HOME: codexHome },
         '/home/tester',
       );
@@ -1587,7 +1587,7 @@ describe('chat prompt helpers', () => {
 
       const generatedImagesDir = resolveCodexGeneratedImagesDir(
         'codex',
-        { kind: 'image', imageModel: 'gpt-image-2' },
+        { kind: 'image', imageModel: 'gpt-image-1.5' },
         { CODEX_HOME: codexHome },
         '/home/tester',
       );
@@ -1613,7 +1613,7 @@ describe('chat prompt helpers', () => {
 
       const generatedImagesDir = resolveCodexGeneratedImagesDir(
         'codex',
-        { kind: 'image', imageModel: 'gpt-image-2' },
+        { kind: 'image', imageModel: 'gpt-image-1.5' },
         { CODEX_HOME: symlinkCodexHome },
         '/home/tester',
       );
@@ -1717,7 +1717,7 @@ describe('chat prompt helpers', () => {
   });
 
   it('omits the Codex override when validation fails or the dir is not granted', () => {
-    const metadata = { kind: 'image', imageModel: 'gpt-image-2' };
+    const metadata = { kind: 'image', imageModel: 'gpt-image-1.5' };
     const root = mkdtempSync(join(tmpdir(), 'od-codex-generated-prompt-'));
     try {
       const codexHome = join(root, 'codex-home');

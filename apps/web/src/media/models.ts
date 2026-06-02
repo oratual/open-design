@@ -83,7 +83,7 @@ export const MEDIA_PROVIDERS: MediaProvider[] = [
   {
     id: 'openai',
     label: 'OpenAI',
-    hint: 'gpt-image-2 / dall-e-3',
+    hint: 'gpt-image-1.5 / dall-e-3',
     integrated: true,
     defaultBaseUrl: 'https://api.openai.com/v1',
     docsUrl: 'https://platform.openai.com/api-keys',
@@ -130,7 +130,7 @@ export const MEDIA_PROVIDERS: MediaProvider[] = [
     defaultBaseUrl: 'https://api.imagerouter.io/v1/openai',
     docsUrl: 'https://docs.imagerouter.io/api-reference/image-generation/',
     supportsCustomModel: true,
-    customModelPlaceholder: 'openai/gpt-image-2 or xAI/grok-imagine-video',
+    customModelPlaceholder: 'openai/gpt-image-1.5 or xAI/grok-imagine-video',
   },
   {
     id: 'custom-image',
@@ -285,19 +285,12 @@ export interface MediaModel {
 export const IMAGE_MODELS: MediaModel[] = [
   // OpenAI — fully integrated path.
   {
-    id: 'gpt-image-2',
-    label: 'gpt-image-2',
-    hint: 'OpenAI · 4K, native multimodal',
+    id: 'gpt-image-1.5',
+    label: 'gpt-image-1.5',
+    hint: 'OpenAI · latest supported GPT Image',
     provider: 'openai',
     caps: ['t2i', 'i2i', 'inpaint'],
     default: true,
-  },
-  {
-    id: 'gpt-image-1.5',
-    label: 'gpt-image-1.5',
-    hint: 'OpenAI · 4× faster than gpt-image-1',
-    provider: 'openai',
-    caps: ['t2i', 'i2i', 'inpaint'],
   },
   {
     id: 'gpt-image-1',
@@ -386,13 +379,6 @@ export const IMAGE_MODELS: MediaModel[] = [
   },
 
   // ImageRouter — OpenAI-compatible routed image models.
-  {
-    id: 'openai/gpt-image-2',
-    label: 'openai/gpt-image-2',
-    hint: 'ImageRouter · routed GPT Image',
-    provider: 'imagerouter',
-    caps: ['t2i'],
-  },
   {
     id: 'openai/gpt-image-1.5',
     label: 'openai/gpt-image-1.5',

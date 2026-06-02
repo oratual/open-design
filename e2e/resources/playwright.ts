@@ -126,7 +126,7 @@ export const playwrightUiScenarios: UiScenario[] = [
     prompt: 'Create a launch poster image prompt',
     expectedProjectMetadata: {
       kind: 'image',
-      imageModel: 'gpt-image-2',
+      imageModel: 'gpt-image-1.5',
     },
     notes: [
       'Keeps this smoke focused on create-time routing and metadata, not downstream image generation providers.',

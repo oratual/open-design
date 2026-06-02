@@ -16,7 +16,7 @@ const PROMPT_TEMPLATES: PromptTemplateSummary[] = [
     title: 'Image product concept',
     summary: 'A polished product image prompt.',
     category: 'product',
-    model: 'gpt-image-2',
+    model: 'gpt-image-1.5',
     aspect: '16:9',
     source: { repo: 'open-design/image-prompts', license: 'MIT' },
   },

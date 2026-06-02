@@ -21,7 +21,7 @@ const baseSummary = {
   summary: 'Soft editorial portrait',
   category: 'PORTRAIT',
   tags: ['editorial', 'portrait'],
-  model: 'gpt-image-2',
+  model: 'gpt-image-1.5',
   aspect: '1:1' as const,
   source: {
     repo: 'awesome/prompts',
@@ -65,7 +65,7 @@ describe('composeSystemPrompt — metadata.promptTemplate', () => {
     const out = composeSystemPrompt({
       metadata: {
         kind: 'image',
-        imageModel: 'gpt-image-2',
+        imageModel: 'gpt-image-1.5',
         imageAspect: '1:1',
         promptTemplate: { ...baseSummary },
       },
@@ -74,7 +74,7 @@ describe('composeSystemPrompt — metadata.promptTemplate', () => {
     expect(out).toContain('**referenceTemplate**: Editorial portrait');
     expect(out).toContain('A portrait in soft daylight');
     expect(out).toContain('category: PORTRAIT');
-    expect(out).toContain('suggested model: gpt-image-2');
+    expect(out).toContain('suggested model: gpt-image-1.5');
     expect(out).toContain('aspect: 1:1');
     expect(out).toContain('tags: editorial, portrait');
     expect(out).toContain('Source: awesome/prompts by Jane Doe');
@@ -105,7 +105,7 @@ describe('composeSystemPrompt — metadata.promptTemplate', () => {
     const out = composeSystemPrompt({
       metadata: {
         kind: 'image',
-        imageModel: 'gpt-image-2',
+        imageModel: 'gpt-image-1.5',
         imageAspect: '1:1',
         promptTemplate: {
           ...baseSummary,
@@ -141,7 +141,7 @@ describe('composeSystemPrompt — metadata.promptTemplate', () => {
     const out = composeSystemPrompt({
       metadata: {
         kind: 'image',
-        imageModel: 'gpt-image-2',
+        imageModel: 'gpt-image-1.5',
         imageAspect: '1:1',
         promptTemplate: { ...baseSummary, prompt: longPrompt },
       },
@@ -170,7 +170,7 @@ describe('composeSystemPrompt — metadata.promptTemplate', () => {
     const out = composeSystemPrompt({
       metadata: {
         kind: 'image',
-        imageModel: 'gpt-image-2',
+        imageModel: 'gpt-image-1.5',
         imageAspect: '1:1',
         promptTemplate: { ...baseSummary, prompt: '   ' },
       },
@@ -205,7 +205,7 @@ describe('composeSystemPrompt — metadata.promptTemplate', () => {
     const out = composeSystemPrompt({
       metadata: {
         kind: 'image',
-        imageModel: 'gpt-image-2',
+        imageModel: 'gpt-image-1.5',
         imageAspect: '1:1',
         promptTemplate: withoutSource,
       },
@@ -221,7 +221,7 @@ describe('composeSystemPrompt — metadata.promptTemplate', () => {
       agentId: 'codex',
       metadata: {
         kind: 'image',
-        imageModel: 'gpt-image-2',
+        imageModel: 'gpt-image-1.5',
         imageAspect: '1:1',
         promptTemplate: { ...baseSummary },
       },
@@ -250,7 +250,7 @@ describe('composeSystemPrompt — metadata.promptTemplate', () => {
     expect(out).toContain('$OD_PROJECT_DIR');
     expect(out).toMatch(/ask the user for one-time\s+confirmation/);
     expect(out).toContain('"$OD_NODE_BIN" "$OD_BIN"');
-    expect(out).toContain('media generate --surface image --model gpt-image-2');
+    expect(out).toContain('media generate --surface image --model gpt-image-1.5');
     expect(out).toContain('Do not silently fall');
   });
 
@@ -259,7 +259,7 @@ describe('composeSystemPrompt — metadata.promptTemplate', () => {
       agentId: 'claude',
       metadata: {
         kind: 'image',
-        imageModel: 'gpt-image-2',
+        imageModel: 'gpt-image-1.5',
         imageAspect: '1:1',
         promptTemplate: { ...baseSummary },
       },
@@ -278,7 +278,7 @@ describe('composeSystemPrompt — metadata.promptTemplate', () => {
       agentId: '  CoDeX  ',
       metadata: {
         kind: 'image',
-        imageModel: 'gpt-image-2',
+        imageModel: 'gpt-image-1.5',
         imageAspect: '1:1',
         promptTemplate: { ...baseSummary },
       },
@@ -294,7 +294,7 @@ describe('composeSystemPrompt — metadata.promptTemplate', () => {
       includeCodexImagegenOverride: false,
       metadata: {
         kind: 'image',
-        imageModel: 'gpt-image-2',
+        imageModel: 'gpt-image-1.5',
         imageAspect: '1:1',
         promptTemplate: { ...baseSummary },
       },
@@ -435,7 +435,7 @@ describe('composeSystemPrompt — metadata.promptTemplate', () => {
         kind: 'image',
         imageModel: 'gpt-image-2',
       }),
-    ).toBe('gpt-image-2');
+    ).toBe('gpt-image-1.5');
     expect(
       resolveCodexImagegenModelId({
         kind: 'image',

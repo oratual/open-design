@@ -860,7 +860,7 @@ async function runImageProjectRoutingFlow(
     };
   };
   expect(body.metadata?.kind).toBe('image');
-  expect(body.metadata?.imageModel).toBe('gpt-image-2');
+  expect(body.metadata?.imageModel).toBe('gpt-image-1.5');
 
   const response = await createProjectResponse;
   expect(response.ok(), `${response.status()} ${await response.text()}`).toBeTruthy();

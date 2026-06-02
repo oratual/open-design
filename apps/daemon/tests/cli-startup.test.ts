@@ -31,7 +31,7 @@ describe('CLI startup boundaries', () => {
           '--surface',
           'image',
           '--model',
-          'gpt-image-2',
+          'gpt-image-1.5',
           '--prompt',
           'test',
           '--daemon-url',
